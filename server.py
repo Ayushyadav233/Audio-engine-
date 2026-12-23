@@ -54,6 +54,16 @@ class SynthesizeRequest(BaseModel):
     instructions: Optional[str] = None
     format: Optional[str] = "mp3"
 
+@app.get("/")
+def root():
+    return {
+        "service": "Audio Engine Microservice",
+        "status": "online",
+        "docs": "/docs",
+        "health": "/health",
+        "models": "/v1/models"
+    }
+
 @app.get("/health")
 def health():
     return {
