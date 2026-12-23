@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: nexus-audio-service
+    env: docker
+    dockerfilePath: Dockerfile
+    plan: free
+    region: oregon
+    envVars:
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: AUDIO_SERVICE_PORT
+        value: 8005
