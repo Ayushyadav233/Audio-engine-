@@ -1,9 +1,10 @@
 import logging
 from typing import List, Optional, Union, Dict, Any
-from config import MODEL_FISH_FREE, MODEL_GEMINI_TTS, MODEL_EDGE_FALLBACK
+from config import MODEL_FISH_FREE, MODEL_GEMINI_TTS, MODEL_EDGE_FALLBACK, GEMINI_API_KEY
 from providers.base import TtsTurn, TtsResponse
 from providers.fish_provider import generate_fish_speech
 from providers.gemini_provider import generate_gemini_speech
+from providers.gemini_direct_provider import generate_gemini_direct_speech
 from providers.edge_provider import generate_edge_speech
 
 logger = logging.getLogger("audio_router")
@@ -37,13 +38,17 @@ async def route_tts(
     logger.info(f"Routing audio request. Target: {target_model}, Multi-turn: {is_multi_turn}, Text length: {len(clean_text)}")
 
     # Step 2: Try Primary Model
+    primary_exc = ""
     try:
         if target_model == MODEL_FISH_FREE:
             # Fish Audio S3 Pro Free
             return await generate_fish_speech(text=clean_text, voice=voice)
 
         elif target_model == MODEL_GEMINI_TTS:
-            # Gemini 3.8 Flash TTS
+            # Gemini 3.8 Flash TTS: prefer Google-direct when a key is configured
+            # (OpenRouter audio route currently 402s on credits reservation).
+            if GEMINI_API_KEY:
+                return await generate_gemini_direct_speech(input_data=input_data, voice=voice or "Charon", instructions=instructions)
             return await generate_gemini_speech(input_data=input_data, voice=voice or "Charon", instructions=instructions)
 
         elif target_model == MODEL_EDGE_FALLBACK:
@@ -55,6 +60,7 @@ async def route_tts(
             return await generate_fish_speech(text=clean_text, voice=voice)
 
     except Exception as exc:
+        primary_exc = str(exc)[:300]
         logger.warning(f"Primary model {target_model} failed ({exc}). Initiating graceful fallback to Edge-TTS Free!")
 
     # Step 3: Zero-Cost Fail-safe Fallback to Local Edge-TTS
@@ -62,6 +68,7 @@ async def route_tts(
         fallback_res = await generate_edge_speech(text=clean_text, voice="hi-IN-MadhurNeural", rate=rate)
         # Note in model_used that fallback was triggered
         fallback_res.model_used = f"{MODEL_EDGE_FALLBACK} (fallback from {target_model})"
+        fallback_res.fallback_reason = primary_exc
         return fallback_res
     except Exception as fallback_exc:
         logger.error(f"Critical: Edge-TTS fallback also failed ({fallback_exc})")

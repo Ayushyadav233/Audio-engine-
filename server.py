@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 import uvicorn
 
-from config import PORT, STORAGE_CACHE_DIR, MODEL_FISH_FREE, MODEL_GEMINI_TTS, MODEL_EDGE_FALLBACK
+from config import PORT, STORAGE_CACHE_DIR, MODEL_FISH_FREE, MODEL_GEMINI_TTS, MODEL_EDGE_FALLBACK, OPENROUTER_API_KEY, GEMINI_API_KEY
 from providers.base import TtsTurn
 from router import route_tts
 from modules.cache import compute_cache_key, get_cached_audio, save_cached_audio
@@ -71,6 +71,7 @@ def health():
         "service": "audio-service",
         "port": PORT,
         "models": [MODEL_FISH_FREE, MODEL_GEMINI_TTS, MODEL_EDGE_FALLBACK],
+        "geminiConfigured": bool(OPENROUTER_API_KEY or GEMINI_API_KEY),
     }
 
 @app.get("/v1/models")
@@ -145,13 +146,17 @@ async def generate_timed_words(req: TimedWordsRequest):
     if res.content_type == "audio/wav":
         final_audio = convert_wav_to_mp3(res.audio_bytes)
 
-    save_cached_audio(cache_key, final_audio, res.duration, res.words, ext="mp3")
+    # Never cache fallback audio under the requested model's key (it poisons
+    # later "cached" responses with the wrong provider's voice).
+    if not getattr(res, "fallback_reason", ""):
+        save_cached_audio(cache_key, final_audio, res.duration, res.words, ext="mp3")
 
     return {
         "audioUrl": f"/v1/audio/cache/{cache_key}.mp3",
         "duration": res.duration,
         "words": res.words,
         "modelUsed": res.model_used,
+        "fallbackReason": getattr(res, "fallback_reason", "") or "",
         "cached": False,
     }
 
@@ -206,7 +211,8 @@ async def synthesize_speech(req: SynthesizeRequest):
         final_audio = convert_wav_to_mp3(res.audio_bytes)
         final_content_type = "audio/mpeg"
 
-    save_cached_audio(cache_key, final_audio, res.duration, res.words, ext=req_format)
+    if not getattr(res, "fallback_reason", ""):
+        save_cached_audio(cache_key, final_audio, res.duration, res.words, ext=req_format)
 
     return Response(
         content=final_audio,

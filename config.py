@@ -32,6 +32,10 @@ load_root_env()
 PORT = int(os.getenv("PORT", os.getenv("AUDIO_SERVICE_PORT", "8005")))
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/audio/speech"
+# Google-direct Gemini TTS (preferred when configured: OpenRouter audio route
+# for this model currently returns 402 weight_exceeds_budget reservations).
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GOOGLE_TTS_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 # Targeted Models
 MODEL_FISH_FREE = "fish-audio/s3-pro:free"

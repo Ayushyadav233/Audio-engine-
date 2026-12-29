@@ -20,3 +20,4 @@ class TtsResponse:
     duration: float
     model_used: str
     words: List[Dict[str, Any]] = field(default_factory=list)
+    fallback_reason: str = ""  # why primary provider failed (if any)
