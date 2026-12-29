@@ -61,9 +61,22 @@ async def route_tts(
 
     except Exception as exc:
         primary_exc = str(exc)[:300]
-        logger.warning(f"Primary model {target_model} failed ({exc}). Initiating graceful fallback to Edge-TTS Free!")
+        logger.warning(f"Primary model {target_model} failed ({exc}). Trying Fish Audio fallback next, then Edge-TTS last.")
 
-    # Step 3: Zero-Cost Fail-safe Fallback to Local Edge-TTS
+    # Step 3: Fish Audio fallback (requested model failed -> Fish before Edge).
+    # model_used stays the honest Fish model id; fallback_reason records why.
+    if target_model != MODEL_FISH_FREE:
+        try:
+            # Fish fallback uses Fish's own default voice (requested voice may
+            # be a Gemini voice name like "Charon", which Fish rejects).
+            fish_res = await generate_fish_speech(text=clean_text, voice=None)
+            fish_res.fallback_reason = primary_exc
+            return fish_res
+        except Exception as fish_exc:
+            logger.warning(f"Fish fallback failed ({fish_exc}). Trying Edge-TTS last.")
+            primary_exc = f"{primary_exc} | fish: {str(fish_exc)[:160]}"
+
+    # Step 4: Zero-Cost Fail-safe Fallback to Local Edge-TTS (last resort)
     try:
         fallback_res = await generate_edge_speech(text=clean_text, voice="hi-IN-MadhurNeural", rate=rate)
         # Note in model_used that fallback was triggered
